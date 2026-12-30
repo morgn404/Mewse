@@ -1,7 +1,7 @@
 import { config } from "dotenv";
 import { PrismaClient } from "@prisma/client";
 
-config({ path: [".env", "../.env"], quiet: true });
+config({ path: ".env", quiet: true });
 const prisma = new PrismaClient();
 try {
     if (!process.env.DATABASE_URL)

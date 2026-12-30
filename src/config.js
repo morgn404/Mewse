@@ -9,7 +9,7 @@ const isDev = envName === "dev" || envName === "development";
 const envFile = isDev ? ".env.dev" : ".env";
 const botDir = fileURLToPath(new URL("../", import.meta.url));
 dotenvConfig({
-    path: [path.join(botDir, envFile), path.resolve(botDir, "..", envFile)],
+    path: path.join(botDir, envFile),
     quiet: true,
 });
 const env = (name, fallback = "") => process.env[name]?.trim() || fallback;

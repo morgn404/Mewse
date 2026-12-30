@@ -11,7 +11,7 @@ import Logger from "../utils/Logger.js";
 import { Queue, ShoukakuClient } from "./index.js";
 import { color } from "../utils/Colors.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export default class Jazzmusic extends Client {
+export default class Mewse extends Client {
     commands = new Collection();
     db = new ServerData(this);
     config = CONFIG;

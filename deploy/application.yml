@@ -156,7 +156,7 @@ plugins:
             skipInitialization: true
         remoteCipher:
             url: https://cipher.kikkia.dev
-            userAgent: jazzmusic-bot
+            userAgent: Mewse
 
 server:
     address: 127.0.0.1

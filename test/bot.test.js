@@ -13,14 +13,14 @@ Object.assign(process.env, {
     LAVALINK_CONFIG_PATH: "",
     LAVALINK_PASSWORD: "offline",
 });
-const { Jazzmusic, ShoukakuClient, Dispatcher, Queue } = await import("../dist/structures/index.js");
-const { default: TrackEnd } = await import("../dist/events/player/TrackEnd.js");
-const { default: MessageCreate } = await import("../dist/events/client/MessageCreate.js");
-const { default: InteractionCreate } = await import("../dist/events/client/InteractionCreate.js");
-const { getSocialButtons, getButtons } = await import("../dist/utils/ButtonHelpers.js");
-const { djError } = await import("../dist/utils/PlayerPermissions.js");
-const { TrackUtils } = await import("../dist/utils/TrackUtils.js");
-const { color } = await import("../dist/utils/Colors.js");
+const { Mewse, ShoukakuClient, Dispatcher, Queue } = await import("../src/structures/index.js");
+const { default: TrackEnd } = await import("../src/events/player/TrackEnd.js");
+const { default: MessageCreate } = await import("../src/events/client/MessageCreate.js");
+const { default: InteractionCreate } = await import("../src/events/client/InteractionCreate.js");
+const { getSocialButtons, getButtons } = await import("../src/utils/ButtonHelpers.js");
+const { djError } = await import("../src/utils/PlayerPermissions.js");
+const { TrackUtils } = await import("../src/utils/TrackUtils.js");
+const { color } = await import("../src/utils/Colors.js");
 
 function track(id) {
     return { encoded: id, info: { identifier: id, title: id, author: "artist", length: 10000,
@@ -45,24 +45,24 @@ function fixture() {
 }
 
 test("Compose, Lavalink and the bot agree on port, password and internal service name", () => {
-    const read = file => yaml.load(readFileSync(new URL("../../" + file, import.meta.url), "utf8"));
+    const read = file => yaml.load(readFileSync(new URL("../" + file, import.meta.url), "utf8"));
     const { services } = read("docker-compose.yml");
-    const config = read("Lavalink Server - Primary/application.yml");
-    const base = read("jazzmusic/lavalink.yml");
-    assert.equal(services.jazzmusic.environment.LAVALINK_URL, "lavalink:" + config.server.port);
+    const config = read("deploy/application.yml");
+    const base = read("lavalink.yml");
+    assert.equal(services.mewse.environment.LAVALINK_URL, "lavalink:" + config.server.port);
     assert.equal(base.production.nodes[0].url, "127.0.0.1:" + config.server.port);
     assert.equal(config.lavalink.server.password, "${LAVALINK_PASSWORD}");
     assert.equal(config.lavalink.server.sources.soundcloud, true);
     assert.equal(config.lavalink.server.soundcloudSearchEnabled, true);
     assert.ok(config.plugins.lavasrc.providers.includes("scsearch:%QUERY%"));
-    assert.equal(services.lavalink.environment.LAVALINK_PASSWORD, services.jazzmusic.environment.LAVALINK_PASSWORD);
+    assert.equal(services.lavalink.environment.LAVALINK_PASSWORD, services.mewse.environment.LAVALINK_PASSWORD);
     assert.equal(services.lavalink.ports, undefined);
     assert.equal(services.lavalink.environment.DISCORD_TOKEN, undefined);
-    assert.equal(services.jazzmusic.depends_on.lavalink.condition, "service_healthy");
+    assert.equal(services.mewse.depends_on.lavalink.condition, "service_healthy");
 });
 
 test("loads all command and event modules without Discord or MongoDB", async t => {
-    const bot = new Jazzmusic();
+    const bot = new Mewse();
     t.after(async () => { bot.queue.stopCleanup(); await bot.db.close(); await bot.destroy(); });
     bot.shoukaku = new ShoukakuClient(bot, bot.config.lavalink);
     await Promise.all([bot.loadCommands(), bot.loadEvents()]);
@@ -209,7 +209,7 @@ test("saved tracks round-trip without persisting Discord requester details", () 
 });
 
 test("seek applies a negative sign to the complete duration and rejects invalid input", async () => {
-    const { Utils } = await import("../dist/utils/Utils.js");
+    const { Utils } = await import("../src/utils/Utils.js");
     assert.equal(Utils.parseTime("-1:30"), -90000);
     assert.equal(Utils.parseTime("-1m 30s"), -90000);
     assert.equal(Utils.parseTime("1:02:03"), 3723000);
@@ -229,7 +229,7 @@ test("player embeds only reference an available attachment", () => {
 });
 
 test("playlist additions count each URL once, including duplicates in the same batch", async () => {
-    const { default: Playlist } = await import("../dist/commands/playlist/Playlist.js");
+    const { default: Playlist } = await import("../src/commands/playlist/Playlist.js");
     const { client } = fixture();
     client.config.maxPlaylistSongLimit = 1000;
     client.db.getSongs = async () => [{ trackUrl: track("a").info.uri }];
@@ -244,7 +244,7 @@ test("playlist additions count each URL once, including duplicates in the same b
 });
 
 test("slash play resolves a query, starts one track and queues the next", async () => {
-    const { default: Play } = await import("../dist/commands/music/Play.js");
+    const { default: Play } = await import("../src/commands/music/Play.js");
     const { Constants, LoadType } = await import("shoukaku");
     const { client, d, player, guild, member } = fixture();
     player.node = { state: Constants.State.CONNECTED };

@@ -2,10 +2,10 @@
   "name": "mewse",
   "version": "4.0.2",
   "description": "Listen to music on Discord with Mewse.",
-  "main": "dist/index.js",
+  "main": "src/index.js",
   "type": "module",
   "scripts": {
-    "start": "node dist/index.js",
+    "start": "node src/index.js",
     "postinstall": "prisma generate",
     "test": "node --test",
     "db:check": "node check_db.js"

@@ -1,6 +1,6 @@
-import Jazzmusic from "./structures/Jazzmusic.js";
+import Mewse from "./structures/Mewse.js";
 import { DiscordAPIError } from "discord.js";
-const client = new Jazzmusic();
+const client = new Mewse();
 const IGNORED_CODES = new Set([10062, 10001, 40060, 50001, 50013]);
 const isIgnoredDiscordError = (err) => {
     if (!(err instanceof DiscordAPIError))

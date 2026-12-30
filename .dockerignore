@@ -1,0 +1,13 @@
+**
+!deploy/
+!deploy/*.Dockerfile
+!deploy/application.yml
+!deploy/lavalink.sh
+!package.json
+!package-lock.json
+!prisma/
+!prisma/schema.prisma
+!src/
+!src/**
+!lavalink.yml
+!check_db.js

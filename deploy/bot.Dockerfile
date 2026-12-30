@@ -4,7 +4,7 @@ WORKDIR /app
 COPY package*.json ./
 COPY prisma ./prisma/
 RUN npm ci --no-audit --no-fund
-COPY dist ./dist
+COPY src ./src
 COPY lavalink.yml check_db.js ./
 USER node
-CMD ["node", "dist/index.js"]
+CMD ["node", "src/index.js"]

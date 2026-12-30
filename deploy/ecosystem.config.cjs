@@ -1,7 +1,7 @@
 const path = require("node:path");
 const fs = require("node:fs");
 const { parseEnv } = require("node:util");
-const settings = parseEnv(fs.readFileSync(path.join(__dirname, ".env"), "utf8"));
+const settings = parseEnv(fs.readFileSync(path.join(__dirname, "..", ".env"), "utf8"));
 const keys = ["LAVALINK_PASSWORD", "SPOTIFY_ENABLED", "SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET",
     "YOUTUBE_OAUTH_ENABLED", "YOUTUBE_OAUTH_CLIENT_ID", "YOUTUBE_OAUTH_CLIENT_SECRET", "YOUTUBE_OAUTH_REFRESH_TOKEN"];
 const env = Object.fromEntries(keys.map(key => [key, settings[key] || ""]));
@@ -12,15 +12,15 @@ module.exports = {
     apps: [
         {
             name: "lavalink",
-            cwd: path.join(__dirname, "Lavalink Server - Primary"),
-            script: "start.sh",
+            cwd: __dirname,
+            script: "lavalink.sh",
             interpreter: "bash",
             env,
         },
         {
-            name: "jazzmusic",
-            cwd: path.join(__dirname, "jazzmusic"),
-            script: "dist/index.js",
+            name: "mewse",
+            cwd: path.resolve(__dirname, ".."),
+            script: "src/index.js",
             env: { NODE_ENV: "production" },
         },
     ],

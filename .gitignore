@@ -10,4 +10,7 @@ node_modules/
 cookies.txt
 *.pem
 *.key
-Lavalink Server - Secondary/
+/deploy/Lavalink.jar
+/deploy/*.part
+/deploy/plugins/
+/deploy/logs/

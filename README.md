@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="branding/mewse/banner.png" width="100%" alt="Mewse — Nine lives. Infinite playlists.">
+  <img src="https://raw.githubusercontent.com/morgn404/Mewse/8ba85ba94ba02530d731f1f48d901b1235d9ebcc/branding/mewse/banner.png" width="100%" alt="Mewse — Nine lives. Infinite playlists.">
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
 
 Join a voice channel and type `/play`. In the **song** field, enter a title or paste a supported link. Mewse joins you and starts the first track. The next request goes into the shared queue.
 
-<img src="branding/mewse/player.svg" width="100%" alt="Search examples for /play — midnight jazz, sc: vinyl house, or sp: dream pop">
+<img src="https://raw.githubusercontent.com/morgn404/Mewse/8ba85ba94ba02530d731f1f48d901b1235d9ebcc/branding/mewse/player.svg" width="100%" alt="Search examples for /play — midnight jazz, sc: vinyl house, or sp: dream pop">
 
 | Source | Try in the song field | How it works |
 | :--- | :--- | :--- |
@@ -95,7 +95,7 @@ Mewse runs as a Discord bot and a Lavalink audio server. MongoDB stores playlist
 1. **Get the code** and make a private copy of the [environment template](.env.example).
 
    ```sh
-   git clone https://github.com/morgn404/Mewse.git
+   git clone --depth 1 https://github.com/morgn404/Mewse.git
    cd Mewse
    cp -n .env.example .env
    chmod 600 .env
@@ -116,12 +116,11 @@ Once both services are running, check `/status` and [test playback in Discord](H
 Use **Node.js 24** to run the offline tests. The install step generates the Prisma client. The tests use mock services, so you can run them without live credentials.
 
 ```sh
-cd jazzmusic
 npm ci
 npm test
 ```
 
-[Commands](jazzmusic/dist/commands) · [Player and queue](jazzmusic/dist/structures) · [Database schema](jazzmusic/prisma/schema.prisma) · [Tests](jazzmusic/test/bot.test.js)
+[Commands](src/commands) · [Player and queue](src/structures) · [Database schema](prisma/schema.prisma) · [Tests](test/bot.test.js)
 
 <p align="center">
   <a href="#readme">↑ Back to top</a>
