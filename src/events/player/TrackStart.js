@@ -49,8 +49,8 @@ export default class TrackStart extends Event {
                 : nowPlaying.info.title ?? "Unknown";
             const files = TrackUtils.playerFiles(channel);
             const message = await channel.send({
-                content: `✅ **Started playing** \`${cleanTitle}\`\n\n${nowPlaying.youtubeFallback
-                    ? "YouTube was unavailable, so Mewse switched to a SoundCloud match."
+                content: `✅ **Started playing** \`${cleanTitle}\`\n\n${nowPlaying.fallbackFrom
+                    ? `${nowPlaying.fallbackFrom} was unavailable, so Mewse switched to a SoundCloud match.`
                     : "Want another version? Try /search."}`,
                 embeds: [TrackUtils.buildEmbed(this.client, dispatcher, nowPlaying, data, false, files.length > 0)],
                 components: getButtons(dispatcher, isStream, isLiked).map(r => r.toJSON()),

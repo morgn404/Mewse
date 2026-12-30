@@ -24,7 +24,7 @@ Join a voice channel and type `/play`. In the **song** field, enter a title or p
 | :--- | :--- | :--- |
 | SoundCloud | `midnight jazz` or `sc: vinyl house` | The default for title searches. Empty `/play` suggestions always use SoundCloud. |
 | YouTube | A video link | Mewse tries the video first. If playback fails, it looks for a close SoundCloud match and plays it in the same queue position. |
-| Spotify | `sp: dream pop` | With [Spotify configured](HOSTING.md#search-sources), Mewse uses track metadata to find a playable match on another service. |
+| Spotify | `sp: dream pop` or a track link | With [Spotify configured](HOSTING.md#search-sources), Mewse uses track metadata to find audio. If playback fails, it tries a close SoundCloud match before advancing the queue. |
 
 Want to pick the exact recording? Use `/search` to preview the results and select one or more tracks. You can also mention the bot in chat with `@Mewse play midnight jazz`.
 

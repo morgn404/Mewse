@@ -203,7 +203,7 @@ test("a YouTube exception and end event trigger one replacement ahead of the que
     assert.deepEqual(queries, ["scsearch:lantern paper town"]);
     assert.equal(player.track, match.encoded);
     assert.equal(d.current.info.requester, video.info.requester);
-    assert.equal(d.current.youtubeFallback, true);
+    assert.equal(d.current.fallbackFrom, "YouTube");
     assert.equal(d.consecutiveErrors, 0);
     assert.deepEqual(d.queue.map(item => item.encoded), ["next"]);
     player.emit("end", { reason: "loadFailed", track: match });
@@ -304,9 +304,100 @@ test("a failed direct YouTube lookup uses only a public video ID and exact metad
     const result = await q.search("https://youtu.be/abcdefghijk?si=private", {});
     assert.equal(result.loadType, LoadType.TRACK);
     assert.equal(result.data.info.sourceName, "soundcloud");
-    assert.equal(result.data.youtubeFallback, true);
+    assert.equal(result.data.fallbackFrom, "YouTube");
     for (const url of ["https://fake.youtube.com/watch?v=abcdefghijk", "https://youtu.be/abcdefghijk?list=example", "https://soundcloud.com/example/test"])
         assert.equal((await q.search(url, {})).loadType, LoadType.ERROR);
+    assert.equal(fetch.mock.callCount(), 1);
+});
+
+test("Spotify playback failure retries only the failed playlist entry and prefers an exact ISRC", async () => {
+    const { client, d, player } = fixture();
+    const { LoadType } = await import("shoukaku");
+    const source = sampleTrack("spotify", "Night Harbor", "Aster, River");
+    source.info.isrc = "US-ABC-25-00001";
+    source.info.uri = "https://open.spotify.com/track/0000000000000000000000?si=private";
+    const other = sampleTrack("soundcloud", "Night Harbor", "Aster");
+    const match = sampleTrack("soundcloud", "Harbor (original)", "Aster");
+    match.info.isrc = "USABC2500001";
+    const messages = [];
+    const queries = [];
+    client.logger.info = text => messages.push(text);
+    client.queue.client = client;
+    client.queue.resolve = async query => {
+        queries.push(query);
+        return { loadType: LoadType.SEARCH, data: [other, match] };
+    };
+    const end = new TrackEnd(client);
+    const events = [];
+    client.shoukaku.on("trackEnd", (...args) => events.push(end.run(...args)));
+    d.current = source;
+    const next = sampleTrack("spotify", "Next Track");
+    d.queue.push(next);
+    player.emit("exception", { track: source });
+    await Promise.all(events);
+    assert.equal(d.current.encoded, match.encoded);
+    assert.equal(d.current.fallbackFrom, "Spotify");
+    assert.equal(d.current.info.requester, source.info.requester);
+    assert.equal(d.queue[0], next);
+    player.emit("end", { reason: "loadFailed", track: source });
+    assert.equal(events.length, 1);
+    assert.deepEqual(queries, ["scsearch:night harbor aster"]);
+    assert.match(messages.join(" "), /Spotify.*match found/);
+    assert.doesNotMatch(messages.join(" "), /private|harbor|https/i);
+    player.emit("end", { reason: "finished", track: match });
+    await Promise.all(events);
+    assert.equal(d.current, next);
+});
+
+test("Spotify loadFailed without exception skips an unrelated match and keeps moving", async () => {
+    const { client, d, player } = fixture();
+    const { LoadType } = await import("shoukaku");
+    client.channels = { cache: new Map() };
+    client.queue.resolve = async () => ({
+        loadType: LoadType.SEARCH, data: [sampleTrack("soundcloud", "Harbor", "Someone Else")],
+    });
+    d.queue.push(track("next"));
+    await new TrackEnd(client).run(player, sampleTrack("spotify", "Harbor"), d, "loadFailed");
+    assert.equal(player.track, "next");
+    assert.equal(d.consecutiveErrors, 1);
+});
+
+test("Spotify link recovery strips tracking fields and recovers artist by exact track ID", async t => {
+    const { MetadataClient } = await import("../src/utils/MetadataClient.js");
+    const { LoadType } = await import("shoukaku");
+    const { client } = fixture();
+    const q = new Queue(client);
+    t.after(() => q.stopCleanup());
+    const id = "01234567890123456789ab";
+    const canonical = "https://open.spotify.com/track/" + id;
+    const fetch = t.mock.method(MetadataClient, "fetchJson", async url => {
+        assert.equal(new URL(url).origin, "https://open.spotify.com");
+        assert.equal(new URL(url).searchParams.get("url"), canonical);
+        return { title: "Drift" };
+    });
+    const spotify = sampleTrack("spotify", "Drift", "Aster");
+    spotify.info.identifier = id;
+    const sc = sampleTrack("soundcloud", "Drift", "Aster");
+    const queries = [];
+    q.resolve = async query => {
+        queries.push(query);
+        if (query === "spsearch:drift")
+            return { loadType: LoadType.SEARCH, data: [sampleTrack("spotify", "Drift", "Other"), spotify] };
+        if (query === "scsearch:drift aster")
+            return { loadType: LoadType.SEARCH, data: [sc] };
+        return { loadType: LoadType.EMPTY };
+    };
+    const url = canonical.replace("/track/", "/intl-in/track/") + "?si=private";
+    const result = await q.search(url, {});
+    assert.deepEqual(queries, [url, "spsearch:drift", "scsearch:drift aster"]);
+    assert.equal(result.loadType, LoadType.TRACK);
+    assert.equal(result.data.fallbackFrom, "Spotify");
+    assert.equal(result.data.encoded, sc.encoded);
+    for (const invalid of [canonical.replace("track", "playlist"), canonical.replace("track", "album"),
+        canonical.replace(".com", ".com.invalid"), canonical + "extra"])
+        assert.equal((await q.search(invalid, {})).loadType, LoadType.EMPTY);
+    q.resolve = async () => ({ loadType: LoadType.TRACK, data: spotify });
+    assert.equal((await q.search(canonical, {})).data, spotify);
     assert.equal(fetch.mock.callCount(), 1);
 });
 

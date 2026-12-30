@@ -71,7 +71,11 @@ On Dokploy, set `SEARCH_ENGINE=scsearch` in **Environment** if the old value is 
 
 To check the deployment, use `/search` with `sc: rain ambience` and check the results. Then test voice with a SoundCloud upload you have permission to play.
 
-**YouTube fallback** runs automatically for requested recordings. A YouTube playback failure can still appear in the Lavalink logs. Mewse searches SoundCloud once using the available title and artist, checks the recording ID or compares the metadata and duration, and labels a replacement in the player. If the initial link lookup fails, Mewse tries YouTube's public oEmbed metadata for a single video. With no reliable match, playback moves on. A manual skip or stop cancels a pending playback retry. No extra credentials are needed.
+**YouTube and Spotify fallback** runs once per failed request, including individual tracks in a loaded playlist. Mewse checks the recording ID (ISRC) or compares the title, artist and duration. A close SoundCloud match takes the same queue position and keeps the requester. Skip or Stop cancels a pending playback retry.
+
+If a link fails before the track loads, Mewse tries the provider's public oEmbed metadata for a single YouTube video or Spotify track. It cannot reconstruct an unavailable album, private playlist or missing track list. With too little information or no reliable match, it moves on.
+
+The original error can still appear in Lavalink. Check the **mewse** container logs for `SoundCloud fallback for Spotify` or `SoundCloud fallback for YouTube`. A match means Mewse found a candidate. Confirm playback in Discord.
 
 Spotify requires `SPOTIFY_ENABLED=true`, `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`. [LavaSrc](https://github.com/topi314/LavaSrc#what-is-mirroring) uses Spotify metadata to find playable matches through other providers. SoundCloud search is enabled in the bundled Lavalink configuration.
 

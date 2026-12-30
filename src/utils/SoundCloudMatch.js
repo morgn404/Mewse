@@ -1,13 +1,55 @@
 import { LoadType } from "shoukaku";
 import { MetadataClient } from "./MetadataClient.js";
 
-// Never send a user-supplied URL, playlist parameters or private link tokens to oEmbed.
-export async function youtubeMetadata(input) {
+function sourceLabel(info) {
+    if (info?.sourceName === "youtube") return "YouTube";
+    if (info?.sourceName === "spotify") return "Spotify";
+    return null;
+}
+
+export function canRetryOnSoundCloud(track) {
+    return Boolean(sourceLabel(track?.info) && !track.info.isStream && !track.isAutoplay && !track.fallbackFrom);
+}
+
+async function boundedResolve(queue, query, node, timeout) {
+    let timer;
+    try {
+        return await Promise.race([
+            queue.resolve(query, node),
+            new Promise(resolve => { timer = setTimeout(() => resolve("timeout"), timeout); }),
+        ]);
+    } catch {
+        return null;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+// Only send canonical, single-item URLs to the provider's own metadata endpoint.
+export async function linkMetadata(input, queue, node) {
     let url;
     try {
         url = new URL(input);
     } catch {
         return null;
+    }
+    if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.port)
+        return null;
+    if (url.hostname === "open.spotify.com") {
+        const id = /^\/(?:intl-[a-z]{2}\/)?(?:embed\/)?track\/([a-zA-Z0-9]{22})\/?$/i.exec(url.pathname)?.[1];
+        if (!id) return null;
+        const track = encodeURIComponent("https://open.spotify.com/track/" + id);
+        const data = await MetadataClient.fetchJson("https://open.spotify.com/oembed?url=" + track, 3000);
+        if (typeof data?.title !== "string" || !data.title.trim()) return null;
+        // oEmbed may omit the artist. Never borrow credits from a different recording.
+        if (!data.author_name) {
+            const search = await boundedResolve(queue, "spsearch:" + clean(data.title).slice(0, 140), node, 2500);
+            if (search?.loadType === LoadType.SEARCH && Array.isArray(search.data)) {
+                const exact = search.data.find(item => item?.info?.sourceName === "spotify" && item.info.identifier === id);
+                if (exact?.info.title) return exact.info;
+            }
+        }
+        return { title: data.title, author: data.author_name || "", sourceName: "spotify", identifier: id };
     }
     const host = url.hostname.toLowerCase().replace(/^www\./, "");
     let id;
@@ -73,29 +115,33 @@ function closestTrack(original, title, candidates) {
 }
 
 export async function soundCloudMatch(queue, info, node) {
-    if (info?.sourceName !== "youtube" || typeof info.title !== "string" || info.isStream)
+    const source = sourceLabel(info);
+    if (!source || typeof info.title !== "string" || info.isStream)
         return null;
     // Many video titles start with "Song | Film | Cast | Credits".
-    const parts = info.title.split(/[|｜]/).map(clean).filter(Boolean);
+    const parts = (info.sourceName === "spotify" ? [info.title] : info.title.split(/[|｜]/)).map(clean).filter(Boolean);
     const title = parts[0];
     if (!title)
         return null;
-    const artist = clean(String(info.author ?? "").replace(/\s*-\s*Topic$/i, ""));
+    const author = String(info.author ?? "");
+    const artist = clean(info.sourceName === "spotify" ? author.split(",")[0] : author.replace(/\s*-\s*Topic$/i, ""));
     const extra = parts[1] || (artist && !title.includes(artist) ? artist : "");
     const query = (title + " " + extra).trim().slice(0, 140);
-    let timer;
+    // Keep titles, URLs and provider errors out of operational logs.
+    const report = status => queue.client?.logger?.info?.(`SoundCloud fallback for ${source} — ${status}`);
     try {
-        const result = await Promise.race([
-            queue.resolve("scsearch:" + query, node),
-            new Promise(resolve => { timer = setTimeout(() => resolve(null), 6000); }),
-        ]);
+        const result = await boundedResolve(queue, "scsearch:" + query, node, 6000);
+        if (result === "timeout" || !result || result.loadType === LoadType.ERROR) {
+            report(result === "timeout" ? "search timed out" : "search failed");
+            return null;
+        }
         const tracks = result?.loadType === LoadType.SEARCH ? result.data
             : result?.loadType === LoadType.TRACK ? [result.data] : [];
         const match = closestTrack(info, title, tracks);
-        return match ? { ...match, youtubeFallback: true } : null;
+        report(match ? "match found" : "no close match");
+        return match ? { ...match, fallbackFrom: source } : null;
     } catch {
+        report("search failed");
         return null;
-    } finally {
-        clearTimeout(timer);
     }
 }

@@ -1,6 +1,6 @@
 import { ContainerBuilder, MessageFlags } from "discord.js";
 import { Event } from "../../structures/index.js";
-import { soundCloudMatch } from "../../utils/SoundCloudMatch.js";
+import { canRetryOnSoundCloud, soundCloudMatch } from "../../utils/SoundCloudMatch.js";
 export default class TrackEnd extends Event {
     constructor(client, file) {
         super(client, file, { name: "trackEnd" });
@@ -8,10 +8,8 @@ export default class TrackEnd extends Event {
     async run(_player, track, dispatcher, reason) {
         if (dispatcher.isDestroying || dispatcher.pendingFallback)
             return;
-        // Exceptions are followed by a loadFailed end event. Retry only here.
         let recovered = false;
-        if (reason === "loadFailed" && track?.info?.sourceName === "youtube" &&
-            !track.isAutoplay && !track.youtubeFallback && !dispatcher.stopping && !dispatcher.current) {
+        if (reason === "loadFailed" && canRetryOnSoundCloud(track) && !dispatcher.stopping && !dispatcher.current) {
             dispatcher.pendingFallback = track;
             const match = await soundCloudMatch(this.client.queue, track.info, dispatcher.node);
             if (dispatcher.starting)
@@ -36,7 +34,9 @@ export default class TrackEnd extends Event {
                         ? "Playback stopped after repeated loading failures."
                         : track?.info?.sourceName === "youtube"
                             ? "YouTube playback failed, possibly due to a sign-in requirement. No close SoundCloud match was available."
-                            : "Skipped this track because the audio couldn't be loaded.";
+                            : track?.info?.sourceName === "spotify"
+                                ? "Spotify playback failed and no close SoundCloud match was available."
+                                : "Skipped this track because the audio couldn't be loaded.";
                     const container = new ContainerBuilder()
                         .setAccentColor(this.client.color.red)
                         .addTextDisplayComponents(t => t.setContent(message));

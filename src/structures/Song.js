@@ -5,7 +5,7 @@ export class Song {
     isAutoplay;
     constructor(track, user, isAutoplay = false) {
         this.encoded = track.encoded;
-        this.youtubeFallback = Boolean(track.youtubeFallback);
+        this.fallbackFrom = track.fallbackFrom;
         const info = {
             identifier: track.info.identifier,
             isSeekable: track.info.isSeekable ?? false,

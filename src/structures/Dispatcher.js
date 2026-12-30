@@ -5,6 +5,7 @@ import { getButtons, handlePlayerInteraction } from "../utils/ButtonHelpers.js";
 import { MetadataClient } from "../utils/MetadataClient.js";
 import { Song } from "./Song.js";
 import { updateSessionHistory } from "./SessionHistory.js";
+import { canRetryOnSoundCloud } from "../utils/SoundCloudMatch.js";
 export { Song } from "./Song.js";
 export default class Dispatcher {
     static MAX_HISTORY = 100;
@@ -191,20 +192,26 @@ export default class Dispatcher {
             this.emitPlayerEvent("trackStart", this.player, this.current, this);
             this.scheduleAutoplayFill();
         });
-        this.player.on("end", (event) => {
-            if (this.pendingFallback || (!this.current && event?.reason === "loadFailed"))
+        const finishTrack = (event) => {
+            const reason = typeof event === "string" ? event : event?.reason;
+            if (this.pendingFallback || (!this.current && (event?.track?.encoded || reason === "loadFailed")))
                 return;
-            if (event?.reason === "replaced" || (event?.track?.encoded && this.current && event.track.encoded !== this.current.encoded))
+            if (reason === "replaced" || (event?.track?.encoded && event.track.encoded !== this.current?.encoded))
                 return;
             this.previous = this.current;
             this.current = null;
             this.currentMetadata = null;
-            const reason = typeof event === "string" ? event : event?.reason;
             this.emitPlayerEvent("trackEnd", this.player, this.previous, this, reason ?? "finished");
-        });
+        };
+        this.player.on("end", finishTrack);
         this.player.on("stuck", (threshold) => this.emitPlayerEvent("trackStuck", this.player, this.current, this, threshold));
         this.player.on("closed", (...args) => this.emitPlayerEvent("socketClosed", this.player, ...args));
-        this.player.on("exception", (data) => this.emitPlayerEvent("trackException", this.player, this.current, this, data));
+        this.player.on("exception", (data) => {
+            this.emitPlayerEvent("trackException", this.player, this.current, this, data);
+            // Retry on the exception itself. A later end for the same track is stale.
+            if (!this.stopping && !this.isDestroying && canRetryOnSoundCloud(this.current))
+                finishTrack({ reason: "loadFailed", track: data?.track });
+        });
     }
     addMessage(msg) {
         this.activeMessages.push(msg);
