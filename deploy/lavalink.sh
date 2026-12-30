@@ -18,6 +18,9 @@ fetch_jar() {
 fetch_jar Lavalink.jar \
     8cb801e591072c3689fafd71ccf571a95a4ead3cc35dfc045e157d763d89119a \
     'https://github.com/lavalink-devs/Lavalink/releases/download/4.2.2/Lavalink.jar'
+fetch_jar plugins/soundy-plugin-2.0.0.jar \
+    a727e0e805ea039a93332d018362423b8a425de9cd18911bc2fca57c9fac326d \
+    'https://github.com/lpaiu-cs/soundy-plugin/releases/download/v2.0.0/soundy-plugin-2.0.0.jar'
 fetch_jar plugins/youtube-plugin-1.18.1.jar \
     0c62605d0e01dc9540a67fbedb9ba6b069c44237317b4d98c16ba9925e0be188 \
     'https://maven.lavalink.dev/releases/dev/lavalink/youtube/youtube-plugin/1.18.1/youtube-plugin-1.18.1.jar'

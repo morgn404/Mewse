@@ -65,7 +65,11 @@ Apply the same database precautions as for Compose. For automatic startup on reb
 
 ## Search sources
 
-Paste Spotify or SoundCloud links into `/play` or `/search`. For a title search, enter `sc: title` for SoundCloud or `sp: title` for Spotify in the song field. These prefixes also work with mention commands, custom `/playnext` requests and playlist searches. An ordinary title defaults to YouTube Music and falls back to SoundCloud when the search fails or returns no results.
+Paste a link into `/play` or `/search`, or enter a title. SoundCloud is the default. Use `sc: title` for SoundCloud or `sp: title` for Spotify. These prefixes also work with mentions, custom `/playnext` requests and playlist searches.
+
+On Dokploy, set `SEARCH_ENGINE=scsearch` in **Environment** if the old value is still present. Save and redeploy both Compose services from the latest commit. Look for `soundy` version `2.0.0` in the Lavalink startup log. The [Soundy plugin](https://github.com/lpaiu-cs/soundy-plugin/tree/v2.0.0) handles SoundCloud, so keep Lavalink's built-in SoundCloud source disabled.
+
+To check the deployment, use `/search` with `sc: rain ambience` and check the results. Then test voice with a SoundCloud upload you have permission to play. A YouTube link still requests that specific video. If YouTube requires sign-in, Mewse leaves the choice of a different recording to you.
 
 Spotify requires `SPOTIFY_ENABLED=true`, `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`. [LavaSrc](https://github.com/topi314/LavaSrc#what-is-mirroring) uses Spotify metadata to find playable matches through other providers. SoundCloud search is enabled in the bundled Lavalink configuration.
 
@@ -73,5 +77,5 @@ Spotify requires `SPOTIFY_ENABLED=true`, `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT
 
 - Check logs for Discord login, 31 registered commands and a connected Lavalink node. Check `/status`, then join a voice channel and run `/play` twice with authorized audio. Confirm audio, queue order, pause, resume, skip and stop.
 - Verify `/playlist create`, add a track, and load it after a restart. Test DJ controls from a second account and check `/247` restoration in a test channel.
-- Spotify and YouTube OAuth are disabled by default. To enable either, populate the matching credentials in `.env` and set its enable flag to `true`. The YouTube Data API key is optional metadata support. The existing YouTube configuration uses an external cipher service. Provider availability must be checked from the hosting network. Arbitrary HTTP audio sources are disabled.
+- Spotify and YouTube OAuth are disabled by default. YouTube's Data API key only supports metadata. The [plugin maintainers](https://github.com/lavalink-devs/youtube-source#using-oauth-tokens) warn that signing in can put the account at risk and may still fail. The existing YouTube configuration uses an external cipher service. Verify provider availability from the hosting network. Arbitrary HTTP audio sources are disabled.
 - If startup fails, check the relevant service logs and `npm run db:check` from the project root or the Compose database check above. Keep logs private. Never expose port 4141 to fix a connection between these two services.

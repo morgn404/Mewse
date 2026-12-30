@@ -14,7 +14,7 @@ export default class TrackEnd extends Event {
                     const message = stopping
                         ? "Playback stopped after repeated loading failures."
                         : track?.info?.sourceName === "youtube"
-                            ? "Skipped this video because YouTube couldn't provide audio. It may require sign-in or be unavailable."
+                            ? "YouTube may require sign-in for this video. To choose another recording, use `/search` with `sc: title`."
                             : "Skipped this track because the audio couldn't be loaded.";
                     const container = new ContainerBuilder()
                         .setAccentColor(this.client.color.red)

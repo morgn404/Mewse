@@ -15,12 +15,11 @@ lavalink:
         password: "${LAVALINK_PASSWORD}"
         playerUpdateInterval: 3
         resamplingQuality: HIGH
-        soundcloudSearchEnabled: true
         sources:
             bandcamp: false
             http: false
             local: false
-            soundcloud: true
+            soundcloud: false # Soundy handles SoundCloud links and searches.
             twitch: false
             vimeo: false
             youtube: false
@@ -41,6 +40,8 @@ logging:
         lavalink: INFO
         root: INFO
 plugins:
+    soundy:
+        enabled: true
     lavabili:
         allowSearch: true
         auth:
@@ -63,9 +64,9 @@ plugins:
             arl: ""
             masterDecryptionKey: ""
         providers:
+            - scsearch:%QUERY%
             - ytsearch:"%ISRC%"
             - ytsearch:%QUERY%
-            - scsearch:%QUERY%
         sources:
             applemusic: false
             deezer: false

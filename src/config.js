@@ -76,7 +76,7 @@ const CONFIG = {
     token: requiredEnv("DISCORD_TOKEN"),
     topggToken: env("TOPGG_TOKEN"),
     botStatus: env("BOT_STATUS", "idle"),
-    searchEngine: env("SEARCH_ENGINE", "ytmsearch"),
+    searchEngine: env("SEARCH_ENGINE", "scsearch"),
     port: intEnv("PORT", 7756, 1),
     maxQueueSize: intEnv("MAX_QUEUE_SIZE", 2500, 1),
     maxPlaylistSize: intEnv("MAX_PLAYLIST_SIZE", 15, 1),

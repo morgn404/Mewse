@@ -52,9 +52,10 @@ test("Compose, Lavalink and the bot agree on port, password and internal service
     assert.equal(services.mewse.environment.LAVALINK_URL, "lavalink:" + config.server.port);
     assert.equal(base.production.nodes[0].url, "127.0.0.1:" + config.server.port);
     assert.equal(config.lavalink.server.password, "${LAVALINK_PASSWORD}");
-    assert.equal(config.lavalink.server.sources.soundcloud, true);
-    assert.equal(config.lavalink.server.soundcloudSearchEnabled, true);
-    assert.ok(config.plugins.lavasrc.providers.includes("scsearch:%QUERY%"));
+    assert.equal(config.lavalink.server.sources.soundcloud, false);
+    assert.equal(config.plugins.soundy.enabled, true);
+    assert.equal(config.plugins.lavasrc.providers[0], "scsearch:%QUERY%");
+    assert.equal(services.mewse.environment.SEARCH_ENGINE, "${SEARCH_ENGINE:-scsearch}");
     assert.equal(config.logging.request.enabled, false);
     assert.equal(config.logging.request.includePayload, false);
     assert.equal(services.lavalink.environment.LAVALINK_PASSWORD, services.mewse.environment.LAVALINK_PASSWORD);
@@ -295,6 +296,25 @@ test("slash play resolves a query, starts one track and queues the next", async 
     assert.equal(d.queue[0].encoded, "ytmsearch:two");
 });
 
+test("every blank /play suggestion searches SoundCloud even on older deployments", async t => {
+    const { default: Play } = await import("../src/commands/music/Play.js");
+    const { client } = fixture();
+    client.config.searchEngine = "ytmsearch";
+    const queue = new Queue(client);
+    t.after(() => queue.stopCleanup());
+    queue.resolve = async query => query;
+    let choices;
+    await new Play(client).autocomplete({
+        options: { getFocused: () => "" },
+        respond: async data => { choices = data; },
+    });
+    assert.ok(choices.length > 0 && choices.length <= 25);
+    for (const { name, value } of choices) {
+        assert.ok(name.length <= 100 && value.length <= 100);
+        assert.match(await queue.search(value, {}), /^scsearch:[a-z]/i);
+    }
+});
+
 test("provider prefixes select SoundCloud or Spotify and preserve direct URLs", async t => {
     const { client } = fixture();
     const queue = new Queue(client);
@@ -307,7 +327,7 @@ test("provider prefixes select SoundCloud or Spotify and preserve direct URLs", 
     assert.equal(await queue.search("sc: Example", node), "scsearch:Example");
     assert.equal(await queue.search("SP: example", node), "spsearch:example");
     assert.equal(await queue.search("sc:   ", node), null);
-    for (const url of ["https://soundcloud.com/example/track", "https://open.spotify.com/track/Example"])
+    for (const url of ["https://soundcloud.com/example/track", "https://open.spotify.com/track/Example", "https://www.youtube.com/watch?v=Example"])
         assert.equal(await queue.search(url, node), url);
 });
 
