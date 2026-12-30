@@ -29,9 +29,13 @@ lavalink:
         youtubePlaylistLoadLimit: 3000
         youtubeSearchEnabled: false
 logging:
+    request:
+        enabled: false
+        includePayload: false
     level:
         com.github.topi314.lavasrc: INFO
         dev.lavalink.youtube: INFO
+        dev.lavalink.youtube.http.YoutubeAccessTokenTracker: WARN
         dev.lavalink.youtube.http.YoutubeOauth2Handler: INFO
         dev.lavalink.youtube.plugin.YoutubeRestHandler: INFO
         lavalink: INFO

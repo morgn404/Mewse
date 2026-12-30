@@ -7,14 +7,18 @@ export default class TrackEnd extends Event {
     async run(_player, track, dispatcher, reason) {
         if (reason === "loadFailed") {
             dispatcher.consecutiveErrors = (dispatcher.consecutiveErrors || 0) + 1;
-            if (dispatcher.consecutiveErrors > 5) {
-                const channel = this.client.guilds.cache
-                    .get(dispatcher.guildId)
-                    ?.channels.cache.get(dispatcher.channelId);
+            const stopping = dispatcher.consecutiveErrors > 5;
+            if (dispatcher.consecutiveErrors === 1 || stopping) {
+                const channel = this.client.channels.cache.get(dispatcher.channelId);
                 if (channel?.isTextBased()) {
+                    const message = stopping
+                        ? "Playback stopped after repeated loading failures."
+                        : track?.info?.sourceName === "youtube"
+                            ? "Skipped this video because YouTube couldn't provide audio. It may require sign-in or be unavailable."
+                            : "Skipped this track because the audio couldn't be loaded.";
                     const container = new ContainerBuilder()
                         .setAccentColor(this.client.color.red)
-                        .addTextDisplayComponents(t => t.setContent("Playback stopped: too many consecutive load failures."));
+                        .addTextDisplayComponents(t => t.setContent(message));
                     await channel.send({
                         components: [container],
                         flags: [MessageFlags.IsComponentsV2, MessageFlags.SuppressNotifications],
@@ -22,8 +26,9 @@ export default class TrackEnd extends Event {
                         this.client.logger.debug(`Failed to send load-failure notice in guild ${dispatcher.guildId}:`, error);
                     });
                 }
-                return void await dispatcher.destroy();
             }
+            if (stopping)
+                return void await dispatcher.destroy();
         }
         else {
             dispatcher.consecutiveErrors = 0;

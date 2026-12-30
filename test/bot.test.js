@@ -55,6 +55,8 @@ test("Compose, Lavalink and the bot agree on port, password and internal service
     assert.equal(config.lavalink.server.sources.soundcloud, true);
     assert.equal(config.lavalink.server.soundcloudSearchEnabled, true);
     assert.ok(config.plugins.lavasrc.providers.includes("scsearch:%QUERY%"));
+    assert.equal(config.logging.request.enabled, false);
+    assert.equal(config.logging.request.includePayload, false);
     assert.equal(services.lavalink.environment.LAVALINK_PASSWORD, services.mewse.environment.LAVALINK_PASSWORD);
     assert.equal(services.lavalink.ports, undefined);
     assert.equal(services.lavalink.environment.DISCORD_TOKEN, undefined);
@@ -165,9 +167,35 @@ test("failed controls propagate errors and leave the queue and pause state intac
     assert.equal(d.current, null);
 });
 
+test("failed tracks send one safe notice per streak and stop after six failures", async () => {
+    const { d, player, client } = fixture();
+    const messages = [];
+    const channel = { isTextBased: () => true, send: async ({ components }) => {
+        messages.push(components[0].toJSON().components[0].content);
+    } };
+    client.channels = { cache: new Map([[d.channelId, channel]]) };
+    let destroyed = false;
+    d.destroy = async () => { destroyed = true; };
+    const end = new TrackEnd(client);
+    const failed = track("sensitive-url");
+    failed.info.sourceName = "youtube";
+    for (let i = 0; i < 6; i++) {
+        d.current = null;
+        d.queue.push(track("next" + i));
+        await end.run(player, failed, d, "loadFailed");
+        assert.equal(destroyed, i === 5);
+        if (i < 5) assert.equal(d.current.encoded, "next" + i);
+    }
+    assert.equal(messages.length, 2);
+    assert.match(messages[0], /YouTube.*sign-in/);
+    assert.doesNotMatch(messages[0], /sensitive-url/);
+    assert.match(messages[1], /stopped/);
+});
+
 test("loop repeats only finished songs and advances on a skip or failed load", async () => {
     for (const reason of ["finished", "stopped", "loadFailed"]) {
         const { d, player, client } = fixture();
+        client.channels = { cache: new Map() };
         d.loop = "repeat";
         d.queue.push(track("next"));
         await new TrackEnd(client).run(player, track("last"), d, reason);
