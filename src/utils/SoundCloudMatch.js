@@ -70,15 +70,17 @@ export async function linkMetadata(input, queue, node) {
 const clean = text => String(text ?? "").normalize("NFKC").toLowerCase()
     .replace(/\b(?:official(?: music)? (?:video|audio|visuali[sz]er)|lyrics?(?: video)?|full video|hd|4k)\b/g, " ")
     .replace(/[^\p{L}\p{N}\p{M}]+/gu, " ").trim();
-const versions = /\b(?:remix|cover|karaoke|instrumental|live|slowed|reverb|sped up|nightcore|acoustic|mashup|preview|reaction)\b/g;
+const versions = /\b(?:remix|cover|karaoke|instrumental|live|slowed|reverb|sped up|nightcore|acoustic|mashup|preview|snippet|teaser|reaction)\b/g;
 const words = text => new Set(text.split(" ").filter(Boolean));
 const overlap = (a, b) => [...a].filter(word => b.has(word)).length;
-const isrc = info => info.isrc?.replace(/-/g, "").toUpperCase();
+const isrc = info => typeof info.isrc === "string" ? info.isrc.replace(/-/g, "").toUpperCase() : "";
 
 // Rank results instead of blindly accepting the first hit, often a remix or cover.
 function closestTrack(original, title, candidates) {
     const required = words(title);
     const context = words(clean(original.title + " " + (original.author || "")));
+    for (const word of ["from", "the", "feat", "ft", "music", "song", "topic", "video", "official"])
+        if (!required.has(word)) context.delete(word);
     const originalVersions = new Set(clean(original.title).match(versions));
     let best = null;
     let bestScore = -1;
@@ -96,13 +98,17 @@ function closestTrack(original, title, candidates) {
             continue;
         const durationKnown = original.length > 0 && info.length > 0;
         const delta = durationKnown ? Math.abs(original.length - info.length) : 0;
-        if (delta > Math.min(30000, Math.max(12000, original.length * 0.15)))
+        if ((!durationKnown && info.length > 0 && info.length <= 30000) ||
+            delta > Math.min(30000, Math.max(12000, original.length * 0.15)))
             continue;
         const candidate = words(name + " " + clean(info.author));
         const common = overlap(required, candidate);
         if (common < Math.ceil(required.size * 0.8) || !overlap(required, words(name)))
             continue;
         const supporting = overlap(context, candidate) - common;
+        // A one-word title buried in an unrelated long upload is too ambiguous.
+        if (required.size === 1 && supporting < 2 && words(name).size > 5)
+            continue;
         if (!supporting && (required.size < 2 || (required.size < 3 && (!durationKnown || context.size > required.size))))
             continue;
         const score = common * 3 + supporting * 2 + (name === title ? 1 : 0) - delta / 15000;
@@ -114,34 +120,65 @@ function closestTrack(original, title, candidates) {
     return best;
 }
 
-export async function soundCloudMatch(queue, info, node) {
+function searchPlan(info) {
+    const youtube = info.sourceName === "youtube";
+    const parts = youtube ? info.title.split(/[|｜]/) : [info.title];
+    const film = parts[0].match(/\bfrom\s+["“]([^"”]+)["”]/i)?.[1];
+    // For soundtrack metadata, the words inside brackets are useful context,
+    // but requiring every word hides recordings released with a shorter title.
+    const base = film ? parts[0].split(/[\[(]|\bfrom\s+["“]/i)[0] : parts[0];
+    const title = clean(base) || clean(parts[0]);
+    const author = String(info.author ?? "").replace(/\s*-\s*Topic$/i, "");
+    const artist = clean(youtube ? author : author.split(",")[0]);
+    const extra = clean(film || parts[1]);
+    const subtitle = film ? clean(parts[0].split(/\bfrom\s+["“]/i)[0]) : "";
+    const queries = new Set();
+    const add = text => queries.add(text.trim().slice(0, 140));
+    if (extra) add(title + " " + extra);
+    if (artist && !title.includes(artist)) add(title + " " + artist);
+    if (subtitle && subtitle !== title) add(subtitle);
+    add(title);
+    return { title, queries: [...queries].slice(0, 3) };
+}
+
+export async function soundCloudMatch(queue, info, node, active = () => true) {
     const source = sourceLabel(info);
     if (!source || typeof info.title !== "string" || info.isStream)
         return null;
-    // Many video titles start with "Song | Film | Cast | Credits".
-    const parts = (info.sourceName === "spotify" ? [info.title] : info.title.split(/[|｜]/)).map(clean).filter(Boolean);
-    const title = parts[0];
-    if (!title)
-        return null;
-    const author = String(info.author ?? "");
-    const artist = clean(info.sourceName === "spotify" ? author.split(",")[0] : author.replace(/\s*-\s*Topic$/i, ""));
-    const extra = parts[1] || (artist && !title.includes(artist) ? artist : "");
-    const query = (title + " " + extra).trim().slice(0, 140);
-    // Keep titles, URLs and provider errors out of operational logs.
-    const report = status => queue.client?.logger?.info?.(`SoundCloud fallback for ${source} — ${status}`);
-    try {
-        const result = await boundedResolve(queue, "scsearch:" + query, node, 6000);
+    const { title, queries } = searchPlan(info);
+    if (!title) return null;
+    const deadline = Date.now() + 6000;
+    let checked = 0;
+    let attempts = 0;
+    const report = status => queue.client?.logger?.info?.(
+        `SoundCloud fallback for ${source} — ${status} (${attempts} searches, ${checked} results)`);
+    for (const query of queries) {
+        if (!active()) return null;
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) {
+            report("search timed out");
+            return null;
+        }
+        // Soundy returns at most ten results by default. Broaden only after a miss.
+        const prefix = attempts === 0 ? "scsearch:" : "scsearch[0,40]:";
+        attempts++;
+        const result = await boundedResolve(queue, prefix + query, node, remaining);
+        if (!active()) return null;
         if (result === "timeout" || !result || result.loadType === LoadType.ERROR) {
             report(result === "timeout" ? "search timed out" : "search failed");
             return null;
         }
-        const tracks = result?.loadType === LoadType.SEARCH ? result.data
-            : result?.loadType === LoadType.TRACK ? [result.data] : [];
+        const tracks = result.loadType === LoadType.SEARCH ? result.data
+            : result.loadType === LoadType.TRACK ? [result.data]
+            : result.loadType === LoadType.PLAYLIST ? result.data?.tracks : [];
+        if (!Array.isArray(tracks)) continue;
+        checked += tracks.length;
         const match = closestTrack(info, title, tracks);
-        report(match ? "match found" : "no close match");
-        return match ? { ...match, fallbackFrom: source } : null;
-    } catch {
-        report("search failed");
-        return null;
+        if (match) {
+            report("match found");
+            return { ...match, fallbackFrom: source };
+        }
     }
+    report(checked ? "no close match" : "no results");
+    return null;
 }

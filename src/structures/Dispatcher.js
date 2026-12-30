@@ -173,6 +173,17 @@ export default class Dispatcher {
         });
     }
     setupHandlers() {
+        let fallbackProgress = null;
+        this.player.on("update", ({ state }) => {
+            if (!fallbackProgress || this.current !== fallbackProgress.track || !state?.connected || this.paused)
+                return;
+            if (state.position > fallbackProgress.position && fallbackProgress.position > 0) {
+                this.client.logger.info(`SoundCloud fallback for ${this.current.fallbackFrom} — playback advancing`);
+                fallbackProgress = null;
+            } else if (Number.isFinite(state.position)) {
+                fallbackProgress.position = state.position;
+            }
+        });
         this.player.on("start", async (event) => {
             const startedTrack = event.track;
             if (!startedTrack)
@@ -187,6 +198,7 @@ export default class Dispatcher {
                     this.current = this.buildTrack(startedTrack, requester, false);
                 }
             }
+            fallbackProgress = this.current?.fallbackFrom ? { track: this.current, position: 0 } : null;
             if (this.current)
                 this.addToHistory(this.current);
             this.emitPlayerEvent("trackStart", this.player, this.current, this);
@@ -198,6 +210,9 @@ export default class Dispatcher {
                 return;
             if (reason === "replaced" || (event?.track?.encoded && event.track.encoded !== this.current?.encoded))
                 return;
+            fallbackProgress = null;
+            if (reason === "loadFailed" && this.current?.fallbackFrom)
+                this.client.logger.info(`SoundCloud fallback for ${this.current.fallbackFrom} — replacement failed`);
             this.previous = this.current;
             this.current = null;
             this.currentMetadata = null;

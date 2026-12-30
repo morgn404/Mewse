@@ -11,9 +11,15 @@ export default class TrackEnd extends Event {
         let recovered = false;
         if (reason === "loadFailed" && canRetryOnSoundCloud(track) && !dispatcher.stopping && !dispatcher.current) {
             dispatcher.pendingFallback = track;
-            const match = await soundCloudMatch(this.client.queue, track.info, dispatcher.node);
-            if (dispatcher.starting)
-                await dispatcher.starting;
+            const active = () => dispatcher.pendingFallback === track && dispatcher.exists && !dispatcher.isDestroying;
+            let match;
+            try {
+                match = await soundCloudMatch(this.client.queue, track.info, dispatcher.node, active);
+                if (dispatcher.starting)
+                    await dispatcher.starting;
+            } catch {
+                this.client.logger.error("SoundCloud fallback failed while checking metadata.");
+            }
             if (dispatcher.pendingFallback !== track)
                 return;
             dispatcher.pendingFallback = null;
@@ -33,9 +39,9 @@ export default class TrackEnd extends Event {
                     const message = stopping
                         ? "Playback stopped after repeated loading failures."
                         : track?.info?.sourceName === "youtube"
-                            ? "YouTube playback failed, possibly due to a sign-in requirement. No close SoundCloud match was available."
+                            ? "YouTube playback failed, possibly due to a sign-in requirement. I couldn’t confirm a SoundCloud match. Try `/search` with `sc: title artist`."
                             : track?.info?.sourceName === "spotify"
-                                ? "Spotify playback failed and no close SoundCloud match was available."
+                                ? "Spotify playback failed and I couldn’t confirm a SoundCloud match. Try `/search` with `sc: title artist`."
                                 : "Skipped this track because the audio couldn't be loaded.";
                     const container = new ContainerBuilder()
                         .setAccentColor(this.client.color.red)

@@ -75,7 +75,15 @@ To check the deployment, use `/search` with `sc: rain ambience` and check the re
 
 If a link fails before the track loads, Mewse tries the provider's public oEmbed metadata for a single YouTube video or Spotify track. It cannot reconstruct an unavailable album, private playlist or missing track list. With too little information or no reliable match, it moves on.
 
-The original error can still appear in Lavalink. Check the **mewse** container logs for `SoundCloud fallback for Spotify` or `SoundCloud fallback for YouTube`. A match means Mewse found a candidate. Confirm playback in Discord.
+The original error can still appear in Lavalink. In **mewse** logs, look for `SoundCloud fallback for Spotify` or `SoundCloud fallback for YouTube`. Within a six-second budget Mewse can try up to three searches, shortening soundtrack credits and expanding later searches to 40 results. It queues at most one replacement.
+
+| Log message | Meaning |
+| --- | --- |
+| `no results` | The searches returned no candidates. |
+| `no close match` | Mewse rejected the available results. Try `/search` with `sc: title artist` to choose manually. |
+| `match found` | Mewse selected a candidate. |
+| `playback advancing` | Lavalink reported increasing playback positions while connected to voice. |
+| `replacement failed` | The SoundCloud match failed to load. Mewse advances the queue. |
 
 Spotify requires `SPOTIFY_ENABLED=true`, `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`. [LavaSrc](https://github.com/topi314/LavaSrc#what-is-mirroring) uses Spotify metadata to find playable matches through other providers. SoundCloud search is enabled in the bundled Lavalink configuration.
 

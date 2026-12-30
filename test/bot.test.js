@@ -31,7 +31,7 @@ function fixture() {
     const client = {
         queue: new Map(), guildCache: new Map(), color, user: { id: "bot" },
         config: { maxQueueSize: 3 }, shoukaku: new EventEmitter(), db: {},
-        logger: { error() {}, debug() {} }, utils: { updateStatus() {} },
+        logger: { error() {}, debug() {}, info() {} }, utils: { updateStatus() {} },
         updateGuildCache(id, data) { this.guildCache.set(id, { ...data, timestamp: Date.now() }); },
     };
     const player = new EventEmitter();
@@ -173,6 +173,75 @@ function sampleTrack(sourceName, title, author = "Example Artist", length = 2140
     Object.assign(song.info, { sourceName, title, author, length });
     return song;
 }
+
+test("soundtrack fallbacks broaden the search without queueing clips or unrelated results", async () => {
+    const { LoadType } = await import("shoukaku");
+    for (const original of [
+        sampleTrack("spotify", 'Lantern (North Star [From "Paper Town"])', "Aster, Field"),
+        sampleTrack("youtube", "Lantern | Paper Town | Cast | Credits", "Aster - Topic"),
+    ]) {
+        const { client, d, player } = fixture();
+        const attempts = [];
+        const match = sampleTrack("soundcloud", "Lantern", "Aster");
+        client.queue.resolve = async query => {
+            attempts.push(query);
+            if (attempts.length === 1) return { loadType: LoadType.SEARCH, data: [
+                sampleTrack("soundcloud", "Paper Town - Lantern", "Radio Show", 25359),
+                sampleTrack("soundcloud", "Paper Town", "Aster"),
+                sampleTrack("soundcloud", "Lantern", "Wrong Artist"),
+            ] };
+            return { loadType: LoadType.PLAYLIST, data: { tracks: [match] } };
+        };
+        d.queue.push(track("next"));
+        await new TrackEnd(client).run(player, original, d, "loadFailed");
+        assert.deepEqual(attempts, ["scsearch:lantern paper town", "scsearch[0,40]:lantern aster"]);
+        assert.equal(d.current.encoded, match.encoded);
+        assert.equal(d.current.info.requester, original.info.requester);
+        assert.equal(d.queue[0].encoded, "next");
+    }
+});
+
+test("empty fallback results are bounded and a cancelled search never runs a second query", async () => {
+    const { LoadType } = await import("shoukaku");
+    for (const cancel of [false, true]) {
+        const { client, d, player } = fixture();
+        const calls = [];
+        const logs = [];
+        client.logger.info = text => logs.push(text);
+        client.channels = { cache: new Map() };
+        client.queue.client = client;
+        client.queue.resolve = async query => {
+            calls.push(query);
+            if (cancel) await d.stop();
+            return { loadType: LoadType.EMPTY };
+        };
+        d.queue.push(track("next"));
+        const original = sampleTrack("spotify", 'Lantern (North Star [From "Paper Town"])', "Aster");
+        await new TrackEnd(client).run(player, original, d, "loadFailed");
+        assert.equal(calls.length, cancel ? 1 : 3);
+        assert.equal(new Set(calls).size, calls.length);
+        assert.equal(d.current?.encoded, cancel ? undefined : "next");
+        if (!cancel) assert.match(logs[0], /no results.*3 searches/);
+    }
+});
+
+test("fallback progress requires two connected updates with increasing positions", () => {
+    const { client, d, player } = fixture();
+    const logs = [];
+    client.logger.info = text => logs.push(text);
+    client.db.addToUserHistory = async () => {};
+    d.current = { ...sampleTrack("soundcloud", "Lantern"), fallbackFrom: "Spotify" };
+    player.emit("start", { track: d.current });
+    const update = (position, connected = true) => player.emit("update", { state: { position, connected } });
+    update(1000, false);
+    update(2000);
+    update(2000);
+    assert.equal(logs.length, 0);
+    update(5000);
+    update(8000);
+    assert.equal(logs.length, 1);
+    assert.match(logs[0], /Spotify.*playback advancing/);
+});
 
 test("a YouTube exception and end event trigger one replacement ahead of the queue", async () => {
     const { client, d, player } = fixture();
