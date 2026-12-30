@@ -1,0 +1,91 @@
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "windows"]
+}
+
+model Guild {
+  guildId       String     @id @map("_id")
+  language      String?
+  defaultEngine String?
+  stay          Stay?
+  dj            Dj?
+  roles         DjRole[]
+}
+
+model Stay {
+  guildId String @id @map("_id")
+  textId  String
+  voiceId String
+  guild   Guild  @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+}
+
+model Dj {
+  guildId String  @id @map("_id")
+  mode    Boolean
+  guild   Guild   @relation(fields: [guildId], references:[guildId], onDelete: Cascade)
+}
+
+model DjRole {
+  id      String @id @default(cuid()) @map("_id")
+  guildId String
+  roleId  String
+  guild   Guild  @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+
+  @@unique([guildId, roleId])
+  @@index([guildId])
+}
+
+model Playlist {
+  id              String          @id @default(cuid()) @map("_id")
+  userId          String
+  name            String
+  createdAt       DateTime?       @default(now()) 
+  updatedAt       DateTime?       @updatedAt
+  createdByUserId String?
+  tracks          PlaylistTrack[]
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model PlaylistTrack {
+  id            String   @id @default(cuid()) @map("_id")
+  track         String
+  trackTitle    String
+  trackUrl      String?
+  addedByUserId String
+  addedAt       DateTime @default(now())
+  playlistId    String
+  playlist      Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+
+  @@unique([track, playlistId])
+  @@index([playlistId])
+}
+
+model ListeningHistory {
+  id         String   @id @default(cuid()) @map("_id")
+  userId     String
+  track      String
+  trackTitle String
+  trackUrl   String?
+  playedAt   DateTime @default(now())
+
+  @@index([userId, playedAt(sort: Desc)])
+}
+
+model LikedTrack {
+  id         String   @id @default(cuid()) @map("_id")
+  userId     String
+  track      String
+  trackTitle String
+  trackUrl   String?
+  likedAt    DateTime @default(now())
+
+  @@unique([userId, track])
+  @@index([userId, likedAt(sort: Desc)])
+}

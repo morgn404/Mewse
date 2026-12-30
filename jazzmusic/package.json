@@ -1,0 +1,29 @@
+{
+  "name": "mewse",
+  "version": "4.0.2",
+  "description": "Listen to music on Discord with Mewse.",
+  "main": "dist/index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node dist/index.js",
+    "postinstall": "prisma generate",
+    "test": "node --test",
+    "db:check": "node check_db.js"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "deepmerge-ts": "8.0.3",
+      "effect": "3.22.6"
+    }
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.3",
+    "discord.js": "^14.26.4",
+    "dotenv": "^17.4.2",
+    "js-yaml": "^4.1.1",
+    "prisma": "^6.19.3",
+    "shoukaku": "^4.3.0",
+    "signale": "^1.4.0",
+    "zod": "^4.4.3"
+  }
+}

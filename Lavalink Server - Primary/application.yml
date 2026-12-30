@@ -1,0 +1,165 @@
+lavalink:
+    plugins:
+        - dependency: com.github.topi314.lavasearch:lavasearch-plugin:1.0.0
+          repository: https://maven.lavalink.dev/releases
+        - dependency: dev.lavalink.youtube:youtube-plugin:1.18.1
+          snapshot: false
+        - dependency: com.github.ParrotXray:lavabili-plugin:1.3.1
+          repository: https://jitpack.io
+          snapshot: false
+    server:
+        bufferDurationMs: 225
+        frameBufferDurationMs: 5000
+        gc-warnings: true
+        opusEncodingQuality: 5
+        password: "${LAVALINK_PASSWORD}"
+        playerUpdateInterval: 3
+        resamplingQuality: HIGH
+        soundcloudSearchEnabled: true
+        sources:
+            bandcamp: false
+            http: false
+            local: false
+            soundcloud: true
+            twitch: false
+            vimeo: false
+            youtube: false
+        trackStuckThresholdMs: 5000
+        useSeekGhosting: true
+        youtubePlaylistLoadLimit: 3000
+        youtubeSearchEnabled: false
+logging:
+    level:
+        com.github.topi314.lavasrc: INFO
+        dev.lavalink.youtube: INFO
+        dev.lavalink.youtube.http.YoutubeOauth2Handler: INFO
+        dev.lavalink.youtube.plugin.YoutubeRestHandler: INFO
+        lavalink: INFO
+        root: INFO
+plugins:
+    lavabili:
+        allowSearch: true
+        auth:
+            acTimeValue: ""
+            biliJct: ""
+            buvid3: ""
+            buvid4: ""
+            dedeUserId: ""
+            enabled: false
+            sessdata: ""
+        enabled: true
+        playlistPageCount: -1
+    lavasrc:
+        applemusic:
+            albumLoadLimit: 3000
+            countryCode: IN
+            mediaAPIToken: ""
+            playlistLoadLimit: 3000
+        deezer:
+            arl: ""
+            masterDecryptionKey: ""
+        providers:
+            - ytsearch:"%ISRC%"
+            - ytsearch:%QUERY%
+            - scsearch:%QUERY%
+        sources:
+            applemusic: false
+            deezer: false
+            flowerytts: false
+            jiosaavn: false
+            pandora: false
+            qobuz: false
+            spotify: ${SPOTIFY_ENABLED:false}
+            tidal: false
+            vkmusic: false
+            yandexmusic: false
+            youtube: true
+            ytdlp: false
+        spotify:
+            clientId: "${SPOTIFY_CLIENT_ID:}"
+            clientSecret: "${SPOTIFY_CLIENT_SECRET:}"
+            albumLoadLimit: 3000
+            countryCode: IN
+            localFiles: false
+            playlistLoadLimit: 3000
+            resolveArtistsInSearch: true
+        tidal:
+            countryCode: IN
+            searchLimit: 10
+            token: ""
+    youtube:
+        allowDirectPlaylistIds: true
+        allowDirectVideoIds: true
+        allowSearch: true
+        clientOptions:
+            ANDROID_MUSIC:
+                playback: true
+                playlistLoading: true
+                searching: false
+                videoLoading: true
+            ANDROID_VR:
+                playback: true
+                playlistLoading: true
+                searching: true
+                videoLoading: true
+            IOS:
+                playback: true
+                playlistLoading: true
+                searching: true
+                videoLoading: true
+            MUSIC:
+                playback: true
+                playlistLoading: true
+                searching: true
+                videoLoading: true
+            MWEB:
+                playback: true
+                playlistLoading: true
+                searching: true
+                videoLoading: true
+            TV:
+                playback: true
+                playlistLoading: true
+                searching: true
+                videoLoading: true
+            TVHTML5_SIMPLY:
+                playback: true
+                playlistLoading: true
+                searching: true
+                videoLoading: true
+            WEB:
+                playback: true
+                playlistLoading: true
+                searching: true
+                videoLoading: true
+            WEBEMBEDDED:
+                playback: true
+                playlistLoading: true
+                searching: true
+                videoLoading: true
+        clients:
+            - ANDROID_MUSIC
+            - MWEB
+            - WEB
+            - WEBEMBEDDED
+            - IOS
+            - TV
+            - MUSIC
+            - ANDROID_VR
+            - TVHTML5_SIMPLY
+        enabled: true
+        oauth:
+            enabled: ${YOUTUBE_OAUTH_ENABLED:false}
+            clientId: "${YOUTUBE_OAUTH_CLIENT_ID:}"
+            clientSecret: "${YOUTUBE_OAUTH_CLIENT_SECRET:}"
+            refreshToken: "${YOUTUBE_OAUTH_REFRESH_TOKEN:}"
+            skipInitialization: true
+        remoteCipher:
+            url: https://cipher.kikkia.dev
+            userAgent: jazzmusic-bot
+
+server:
+    address: 127.0.0.1
+    allowedOrigins:
+        - '*'
+    port: 4141

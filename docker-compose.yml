@@ -1,0 +1,46 @@
+services:
+  lavalink:
+    build: ./Lavalink Server - Primary
+    restart: unless-stopped
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      LAVALINK_PASSWORD: ${LAVALINK_PASSWORD:?Set LAVALINK_PASSWORD in .env}
+      SPOTIFY_ENABLED: ${SPOTIFY_ENABLED:-false}
+      SPOTIFY_CLIENT_ID: ${SPOTIFY_CLIENT_ID:-}
+      SPOTIFY_CLIENT_SECRET: ${SPOTIFY_CLIENT_SECRET:-}
+      YOUTUBE_OAUTH_ENABLED: ${YOUTUBE_OAUTH_ENABLED:-false}
+      YOUTUBE_OAUTH_CLIENT_ID: ${YOUTUBE_OAUTH_CLIENT_ID:-}
+      YOUTUBE_OAUTH_CLIENT_SECRET: ${YOUTUBE_OAUTH_CLIENT_SECRET:-}
+      YOUTUBE_OAUTH_REFRESH_TOKEN: ${YOUTUBE_OAUTH_REFRESH_TOKEN:-}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -H \"Authorization: $$LAVALINK_PASSWORD\" http://127.0.0.1:4141/v4/info >/dev/null"]
+      interval: 5s
+      timeout: 4s
+      retries: 18
+      start_period: 30s
+
+  jazzmusic:
+    build: ./jazzmusic
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DISCORD_APPLICATION_ID: ${DISCORD_APPLICATION_ID:-}
+      DISCORD_TOKEN: ${DISCORD_TOKEN:?Set DISCORD_TOKEN in .env}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      LAVALINK_URL: lavalink:4141
+      LAVALINK_PASSWORD: ${LAVALINK_PASSWORD:?Set LAVALINK_PASSWORD in .env}
+      SEARCH_ENGINE: ${SEARCH_ENGINE:-ytmsearch}
+      PORT: ${PORT:-7756}
+      MONITOR_HOST: 0.0.0.0
+      TOPGG_TOKEN: ${TOPGG_TOKEN:-}
+      YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
+      JOIN_LEAVE_CHANNEL_ID: ${JOIN_LEAVE_CHANNEL_ID:-}
+      BOT_STATUS: ${BOT_STATUS:-idle}
+      MAX_QUEUE_SIZE: ${MAX_QUEUE_SIZE:-2500}
+      MAX_PLAYLIST_SIZE: ${MAX_PLAYLIST_SIZE:-15}
+      MAX_PLAYLIST_SONG_LIMIT: ${MAX_PLAYLIST_SONG_LIMIT:-1000}
+      MAX_LIKED_SONGS: ${MAX_LIKED_SONGS:-100}
+      MAX_HISTORY_SIZE: ${MAX_HISTORY_SIZE:-100}
+    depends_on:
+      lavalink:
+        condition: service_healthy

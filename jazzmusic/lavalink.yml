@@ -1,0 +1,12 @@
+# LAVALINK_PASSWORD supplies auth. Compose sets LAVALINK_URL for its network.
+production:
+  nodes:
+    - name: LocalLavalink
+      url: 127.0.0.1:4141
+      secure: false
+
+development:
+  nodes:
+    - name: LocalDev
+      url: 127.0.0.1:4141
+      secure: false
