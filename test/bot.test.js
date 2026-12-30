@@ -168,6 +168,148 @@ test("failed controls propagate errors and leave the queue and pause state intac
     assert.equal(d.current, null);
 });
 
+function sampleTrack(sourceName, title, author = "Example Artist", length = 214000) {
+    const song = track(sourceName + "-" + title);
+    Object.assign(song.info, { sourceName, title, author, length });
+    return song;
+}
+
+test("a YouTube exception and end event trigger one replacement ahead of the queue", async () => {
+    const { client, d, player } = fixture();
+    const { LoadType } = await import("shoukaku");
+    const video = sampleTrack("youtube", "Lantern | Paper Town | Cast | Credits", "Video Channel");
+    const match = sampleTrack("soundcloud", "Lantern (From Paper Town)");
+    const queries = [];
+    client.queue.resolve = async query => {
+        queries.push(query);
+        return { loadType: LoadType.SEARCH, data: [
+            sampleTrack("soundcloud", "Lantern (From Paper Town) Remix"),
+            sampleTrack("soundcloud", "Lantern", "Other Artist"),
+            sampleTrack("soundcloud", "Lantern (From Paper Town)", "Example Artist", 530000),
+            match,
+        ] };
+    };
+    client.channels = { cache: new Map() };
+    const handler = new TrackEnd(client);
+    const events = [];
+    client.shoukaku.on("trackEnd", (...args) => events.push(handler.run(...args)));
+    d.loop = "repeat";
+    d.current = video;
+    d.queue.push(track("next"));
+    player.emit("exception", { track: video });
+    player.emit("end", { reason: "loadFailed", track: video });
+    player.emit("end", { reason: "loadFailed", track: video });
+    await Promise.all(events);
+    assert.deepEqual(queries, ["scsearch:lantern paper town"]);
+    assert.equal(player.track, match.encoded);
+    assert.equal(d.current.info.requester, video.info.requester);
+    assert.equal(d.current.youtubeFallback, true);
+    assert.equal(d.consecutiveErrors, 0);
+    assert.deepEqual(d.queue.map(item => item.encoded), ["next"]);
+    player.emit("end", { reason: "loadFailed", track: match });
+    await Promise.all(events);
+    assert.equal(queries.length, 1);
+    assert.equal(player.track, "next");
+    assert.equal(d.consecutiveErrors, 1);
+});
+
+test("an early failure waits for the original play request before starting the match", async () => {
+    const { client, d, player } = fixture();
+    const { LoadType } = await import("shoukaku");
+    const pending = Promise.withResolvers();
+    const video = sampleTrack("youtube", "Winter Bridge");
+    const match = sampleTrack("soundcloud", "Winter Bridge");
+    client.queue.resolve = async () => ({ loadType: LoadType.SEARCH, data: [match] });
+    const attempts = [];
+    player.playTrack = async ({ track }) => {
+        attempts.push(track.encoded);
+        if (track.encoded === video.encoded)
+            await pending.promise;
+    };
+    let ended;
+    client.shoukaku.on("trackEnd", (...args) => { ended = new TrackEnd(client).run(...args); });
+    d.queue.push(video, track("next"));
+    const starting = d.play();
+    player.emit("end", { reason: "loadFailed", track: video });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(attempts, [video.encoded]);
+    pending.resolve();
+    await Promise.all([starting, ended]);
+    assert.deepEqual(attempts, [video.encoded, match.encoded]);
+    assert.equal(d.queue[0].encoded, "next");
+});
+
+test("no match, provider errors and conflicting recordings advance without guessing", async () => {
+    const { LoadType } = await import("shoukaku");
+    const video = sampleTrack("youtube", "North Crossing (Official Audio)");
+    video.info.isrc = "USAAA2100001";
+    const other = sampleTrack("soundcloud", "North Crossing");
+    other.info.isrc = "USAAA2100002";
+    for (const resolve of [
+        async () => ({ loadType: LoadType.EMPTY, data: {} }),
+        async () => { throw new Error("unavailable"); },
+        async () => ({ loadType: LoadType.SEARCH, data: [
+            other, sampleTrack("soundcloud", "North Crossing Cover"),
+            sampleTrack("soundcloud", "North Crossing", "Unrelated"),
+            sampleTrack("soundcloud", "Different Recording"),
+        ] }),
+    ]) {
+        const { client, d, player } = fixture();
+        client.queue.resolve = resolve;
+        client.channels = { cache: new Map() };
+        d.queue.push(track("next"));
+        await new TrackEnd(client).run(player, video, d, "loadFailed");
+        assert.equal(player.track, "next");
+        assert.equal(d.pendingFallback, null);
+    }
+});
+
+test("stop or skip cancels a pending lookup without resurrecting the failed track", async () => {
+    const { LoadType } = await import("shoukaku");
+    for (const action of ["stop", "skip"]) {
+        const { client, d, player } = fixture();
+        const video = sampleTrack("youtube", "Saffron Sunset");
+        const handler = new TrackEnd(client);
+        const { promise, resolve } = Promise.withResolvers();
+        client.queue.resolve = () => promise;
+        const events = [];
+        client.shoukaku.on("trackEnd", (...args) => events.push(handler.run(...args)));
+        const lookup = handler.run(player, video, d, "loadFailed");
+        d.queue.push(track("next"));
+        assert.equal(await d.resolveCurrentTrack(), video);
+        assert.equal(await d.play(), false);
+        await d[action]();
+        resolve({ loadType: LoadType.SEARCH, data: [sampleTrack("soundcloud", "Saffron Sunset")] });
+        await Promise.all([lookup, ...events]);
+        assert.equal(d.current?.encoded, action === "skip" ? "next" : undefined);
+        assert.equal(d.queue.length, 0);
+        assert.equal(d.pendingFallback, null);
+    }
+});
+
+test("a failed direct YouTube lookup uses only a public video ID and exact metadata", async t => {
+    const { MetadataClient } = await import("../src/utils/MetadataClient.js");
+    const { LoadType } = await import("shoukaku");
+    const { client } = fixture();
+    const q = new Queue(client);
+    t.after(() => q.stopCleanup());
+    const fetch = t.mock.method(MetadataClient, "fetchJson", async url => {
+        assert.equal(new URL(url).origin, "https://www.youtube.com");
+        assert.equal(new URL(url).searchParams.get("url"), "https://www.youtube.com/watch?v=abcdefghijk");
+        return { title: "Silver Harbour (Official Video)", author_name: "Example Artist - Topic" };
+    });
+    q.resolve = async query => query === "scsearch:silver harbour example artist"
+        ? { loadType: LoadType.SEARCH, data: [sampleTrack("soundcloud", "Silver Harbour")] }
+        : { loadType: LoadType.ERROR };
+    const result = await q.search("https://youtu.be/abcdefghijk?si=private", {});
+    assert.equal(result.loadType, LoadType.TRACK);
+    assert.equal(result.data.info.sourceName, "soundcloud");
+    assert.equal(result.data.youtubeFallback, true);
+    for (const url of ["https://fake.youtube.com/watch?v=abcdefghijk", "https://youtu.be/abcdefghijk?list=example", "https://soundcloud.com/example/test"])
+        assert.equal((await q.search(url, {})).loadType, LoadType.ERROR);
+    assert.equal(fetch.mock.callCount(), 1);
+});
+
 test("failed tracks send one safe notice per streak and stop after six failures", async () => {
     const { d, player, client } = fixture();
     const messages = [];

@@ -38,7 +38,8 @@ export default class Dispatcher {
     sessionIndex = -1;
     pendingSessionIndex = null;
     skipLoopReadd = false;
-    starting = false;
+    starting = null;
+    pendingFallback = null;
     stopping = null;
     emitPlayerEvent(event, ...args) {
         this.client.shoukaku.emit(event, ...args);
@@ -64,6 +65,8 @@ export default class Dispatcher {
         return this.autoplay && !this.autoplaySuppressed;
     }
     async resolveCurrentTrack() {
+        if (this.pendingFallback)
+            return this.pendingFallback;
         if (this.starting || this.stopping)
             return this.current;
         const encoded = this.player.track;
@@ -189,6 +192,8 @@ export default class Dispatcher {
             this.scheduleAutoplayFill();
         });
         this.player.on("end", (event) => {
+            if (this.pendingFallback || (!this.current && event?.reason === "loadFailed"))
+                return;
             if (event?.reason === "replaced" || (event?.track?.encoded && this.current && event.track.encoded !== this.current.encoded))
                 return;
             this.previous = this.current;
@@ -341,13 +346,15 @@ export default class Dispatcher {
         return this.client.queue.get(this.guildId) === this;
     }
     async play() {
-        if (!this.exists || this.isDestroying || this.current || this.starting)
+        if (!this.exists || this.isDestroying || this.current || this.starting || this.pendingFallback)
             return false;
         const nextSong = this.queue.shift();
         if (!nextSong)
             return false;
         this.current = nextSong;
-        this.starting = true;
+        // An end event can arrive on the websocket before playTrack's HTTP response.
+        const started = Promise.withResolvers();
+        this.starting = started.promise;
         try {
             await this.player.playTrack({ track: { encoded: nextSong.encoded }, paused: false });
             this.paused = false;
@@ -362,7 +369,8 @@ export default class Dispatcher {
             throw error;
         }
         finally {
-            this.starting = false;
+            this.starting = null;
+            started.resolve();
         }
     }
     async setPaused(state) {
@@ -426,6 +434,13 @@ export default class Dispatcher {
         if (channelId)
             this.channelId = channelId;
         const skipped = this.queue.splice(0, amount - 1);
+        if (this.pendingFallback) {
+            const failed = this.pendingFallback;
+            this.pendingFallback = null;
+            this.skipLoopReadd = true;
+            this.emitPlayerEvent("trackEnd", this.player, failed, this, "stopped");
+            return;
+        }
         try {
             await this.stopPlayback();
         }
@@ -442,7 +457,10 @@ export default class Dispatcher {
     async stop() {
         if (!this.player || this.isDestroying)
             return;
-        await this.stopPlayback();
+        if (this.pendingFallback)
+            this.pendingFallback = null;
+        else
+            await this.stopPlayback();
         this.queue.length = 0;
         this.history.length = 0;
         this.sessionHistory.length = 0;
@@ -540,6 +558,7 @@ export default class Dispatcher {
         if (this.isDestroying)
             return;
         this.isDestroying = true;
+        this.pendingFallback = null;
         this.clearIdleDisconnectTimer();
         if (this.autoplayInterval) {
             clearInterval(this.autoplayInterval);

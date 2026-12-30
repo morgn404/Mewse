@@ -1,11 +1,32 @@
 import { ContainerBuilder, MessageFlags } from "discord.js";
 import { Event } from "../../structures/index.js";
+import { soundCloudMatch } from "../../utils/SoundCloudMatch.js";
 export default class TrackEnd extends Event {
     constructor(client, file) {
         super(client, file, { name: "trackEnd" });
     }
     async run(_player, track, dispatcher, reason) {
-        if (reason === "loadFailed") {
+        if (dispatcher.isDestroying || dispatcher.pendingFallback)
+            return;
+        // Exceptions are followed by a loadFailed end event. Retry only here.
+        let recovered = false;
+        if (reason === "loadFailed" && track?.info?.sourceName === "youtube" &&
+            !track.isAutoplay && !track.youtubeFallback && !dispatcher.stopping && !dispatcher.current) {
+            dispatcher.pendingFallback = track;
+            const match = await soundCloudMatch(this.client.queue, track.info, dispatcher.node);
+            if (dispatcher.starting)
+                await dispatcher.starting;
+            if (dispatcher.pendingFallback !== track)
+                return;
+            dispatcher.pendingFallback = null;
+            if (!dispatcher.exists || dispatcher.isDestroying || dispatcher.current || dispatcher.stopping)
+                return;
+            if (match) {
+                dispatcher.queue.unshift(dispatcher.buildTrack(match, track.info.requester, false));
+                recovered = true;
+            }
+        }
+        if (reason === "loadFailed" && !recovered) {
             dispatcher.consecutiveErrors = (dispatcher.consecutiveErrors || 0) + 1;
             const stopping = dispatcher.consecutiveErrors > 5;
             if (dispatcher.consecutiveErrors === 1 || stopping) {
@@ -14,7 +35,7 @@ export default class TrackEnd extends Event {
                     const message = stopping
                         ? "Playback stopped after repeated loading failures."
                         : track?.info?.sourceName === "youtube"
-                            ? "YouTube may require sign-in for this video. To choose another recording, use `/search` with `sc: title`."
+                            ? "YouTube playback failed, possibly due to a sign-in requirement. No close SoundCloud match was available."
                             : "Skipped this track because the audio couldn't be loaded.";
                     const container = new ContainerBuilder()
                         .setAccentColor(this.client.color.red)
@@ -30,13 +51,15 @@ export default class TrackEnd extends Event {
             if (stopping)
                 return void await dispatcher.destroy();
         }
-        else {
+        else if (reason !== "loadFailed") {
             dispatcher.consecutiveErrors = 0;
         }
         if (dispatcher.isDestroying)
             return;
         try {
-            // Lavalink can emit the end event before the stop request completes.
+            // A websocket event can arrive before the matching REST call completes.
+            if (dispatcher.starting)
+                await dispatcher.starting;
             if (dispatcher.stopping)
                 await dispatcher.stopping;
             await dispatcher.clearMessages();

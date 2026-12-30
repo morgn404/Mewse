@@ -1,5 +1,6 @@
 import { Constants, LoadType } from "shoukaku";
 import { Dispatcher } from "./index.js";
+import { soundCloudMatch, youtubeMetadata } from "../utils/SoundCloudMatch.js";
 function isTrackLike(input) {
     if (!input || typeof input !== "object")
         return false;
@@ -87,8 +88,14 @@ export class Queue extends Map {
         const text = query.trim();
         if (!node || !text)
             return null;
-        if (/^https?:\/\//i.test(text))
-            return this.resolve(text, node);
+        if (/^https?:\/\//i.test(text)) {
+            const result = await this.resolve(text, node);
+            if (result && result.loadType !== LoadType.ERROR && result.loadType !== LoadType.EMPTY)
+                return result;
+            const metadata = await youtubeMetadata(text);
+            const match = metadata && await soundCloudMatch(this, metadata, node);
+            return match ? { loadType: LoadType.TRACK, data: match } : result;
+        }
         const source = /^(sc|sp)(?:search)?:\s*/i.exec(text);
         if (source) {
             const term = text.slice(source[0].length);

@@ -69,7 +69,9 @@ Paste a link into `/play` or `/search`, or enter a title. SoundCloud is the defa
 
 On Dokploy, set `SEARCH_ENGINE=scsearch` in **Environment** if the old value is still present. Save and redeploy both Compose services from the latest commit. Look for `soundy` version `2.0.0` in the Lavalink startup log. The [Soundy plugin](https://github.com/lpaiu-cs/soundy-plugin/tree/v2.0.0) handles SoundCloud, so keep Lavalink's built-in SoundCloud source disabled.
 
-To check the deployment, use `/search` with `sc: rain ambience` and check the results. Then test voice with a SoundCloud upload you have permission to play. A YouTube link still requests that specific video. If YouTube requires sign-in, Mewse leaves the choice of a different recording to you.
+To check the deployment, use `/search` with `sc: rain ambience` and check the results. Then test voice with a SoundCloud upload you have permission to play.
+
+**YouTube fallback** runs automatically for requested recordings. A YouTube playback failure can still appear in the Lavalink logs. Mewse searches SoundCloud once using the available title and artist, checks the recording ID or compares the metadata and duration, and labels a replacement in the player. If the initial link lookup fails, Mewse tries YouTube's public oEmbed metadata for a single video. With no reliable match, playback moves on. A manual skip or stop cancels a pending playback retry. No extra credentials are needed.
 
 Spotify requires `SPOTIFY_ENABLED=true`, `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`. [LavaSrc](https://github.com/topi314/LavaSrc#what-is-mirroring) uses Spotify metadata to find playable matches through other providers. SoundCloud search is enabled in the bundled Lavalink configuration.
 
